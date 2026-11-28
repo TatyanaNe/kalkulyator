@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Проверка связи</title>
+<script src="https://telegram.org/js/telegram-web-app.js" onerror="window.__tgfail=1"></script>
+<style>
+:root { --bg:#fdf6f3; --text:#3b2a2f; --muted:#8f7a80; --ok:#2e9e5b; --bad:#d6454f; }
+@media (prefers-color-scheme: dark) { :root { --bg:#1d1719; --text:#f4e9ec; --muted:#b19ea4; --ok:#52c283; --bad:#ff7b84; } }
+body { margin:0; background:var(--bg); color:var(--text); font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; padding:20px 16px 40px; }
+h1 { font-size:20px; margin:0 0 4px; }
+.sub { color:var(--muted); margin:0 0 18px; font-size:14px; }
+.row { display:flex; gap:10px; padding:11px 0; border-bottom:1px solid rgba(128,128,128,.25); }
+.ic { width:26px; text-align:center; font-size:18px; flex:none; }
+.t { flex:1 } .t small { display:block; color:var(--muted); font-size:13px; }
+.ok { color:var(--ok) } .bad { color:var(--bad) }
+.res { margin-top:20px; padding:14px; border-radius:12px; background:rgba(128,128,128,.12); display:none; }
+.res b { display:block; margin-bottom:4px; }
+.id { margin-top:14px; font-size:12px; color:var(--muted); word-break:break-all; }
+button { margin-top:16px; font:inherit; background:#d9718c; color:#fff; border:0; border-radius:12px; padding:11px 18px; font-weight:600; }
+</style>
+</head>
+<body>
+<h1>Проверка связи</h1>
+<p class="sub">Подожди несколько секунд — страница сама проверит, что у тебя открывается. Потом пришли Татьяне скриншот.</p>
+<div id="list"></div>
+<div class="res" id="res"></div>
+<div class="id" id="id"></div>
+<button onclick="location.reload()">Проверить ещё раз</button>
+<script>
+(() => {
+const API = "https://script.google.com/macros/s/AKfycbwkLTtZr7W8WBrmFXEyzqzxWQ-6DtVC7Q1V2lnihdNqNtmdeQ-BZ6x5qLVKoL6misFD/exec";
+const list = document.getElementById("list");
+function row(title, hint) {
+  const d = document.createElement("div"); d.className = "row";
+  d.innerHTML = `<div class="ic">⏳</div><div class="t">${title}<small>${hint || ""}</small></div>`;
+  list.appendChild(d); return d;
+}
+function set(d, ok, note) {
+  d.querySelector(".ic").textContent = ok ? "✅" : "❌";
+  d.querySelector(".ic").className = "ic " + (ok ? "ok" : "bad");
+  if (note) d.querySelector("small").textContent = note;
+}
+// «дозвонился ли телефон»: no-cors-запрос; успех = любой ответ, провал = сеть/блок/таймаут
+async function reach(url) {
+  const c = new AbortController(); const tm = setTimeout(() => c.abort(), 9000);
+  try { await fetch(url + (url.includes("?") ? "&" : "?") + "t=" + Date.now(), { mode: "no-cors", cache: "no-store", signal: c.signal }); return true; }
+  catch (e) { return false; } finally { clearTimeout(tm); }
+}
+(async () => {
+  const tg = window.Telegram && window.Telegram.WebApp;
+  let init = (tg && tg.initData) || "";
+  if (!init) { try { init = new URLSearchParams(location.hash.slice(1)).get("tgWebAppData") || ""; } catch (e) {} }
+  const r1 = row("Открыто внутри Телеграма", "нужно, чтобы калькулятор узнал тебя");
+  set(r1, !!init, init ? "да, Телеграм передал данные" : "нет: открой калькулятор по ссылке t.me/prodamusniksbot/calc, а не обычной ссылкой");
+  const r2 = row("Скрипт Телеграма (telegram.org)", "");
+  const r3 = row("Google (google.com)", "");
+  const r4 = row("Сервер калькулятора (script.google.com)", "тут лежит проверка «ты в клубе»");
+  const r5 = row("Ответ сервера (script.googleusercontent.com)", "сюда приходит ответ с калькулятором");
+  const r6 = row("Сайт калькулятора (github.io)", "");
+  set(r2, !!tg && !window.__tgfail, (!!tg && !window.__tgfail) ? "" : "не загрузился — телеграм.орг недоступен");
+  const res = await Promise.all([
+    reach("https://www.google.com/generate_204"),
+    reach(API),
+    reach("https://script.googleusercontent.com/macros/echo"),
+    reach("https://tatyanane.github.io/kalkulyator/")
+  ]);
+  set(r3, res[0], res[0] ? "" : "недоступен");
+  set(r4, res[1], res[1] ? "" : "недоступен — из-за этого и «Не получилось открыть»");
+  set(r5, res[2], res[2] ? "" : "недоступен");
+  set(r6, res[3], "");
+  const all = res.every(Boolean) && !!init;
+  const box = document.getElementById("res"); box.style.display = "block";
+  if (all) box.innerHTML = "<b>✅ Всё открывается</b>Если калькулятор всё равно не запускается — пришли Татьяне скриншот этой страницы.";
+  else if (!res[1] || !res[2] || !res[0]) box.innerHTML = "<b>❌ Телефон не достаёт до Google</b>Попробуй: переключить Wi-Fi на мобильный интернет (или наоборот), включить или выключить VPN, выключить блокировщик рекламы и «Частный DNS». Затем нажми «Проверить ещё раз».";
+  else if (!init) box.innerHTML = "<b>⚠️ Страница открыта не внутри Телеграма</b>Открой калькулятор по ссылке t.me/prodamusniksbot/calc.";
+  else box.innerHTML = "<b>⚠️ Что-то из списка выше не открылось</b>Пришли Татьяне скриншот.";
+  document.getElementById("id").textContent = "Сеть: " + ((navigator.connection && navigator.connection.effectiveType) || "?") + " · " + new Date().toLocaleTimeString("ru");
+})();
+})();
+</script>
+</body>
+</html>
