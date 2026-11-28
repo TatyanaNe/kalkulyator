@@ -29,21 +29,26 @@ a.btn { display: inline-block; background: var(--accent); color: #fff; text-deco
 (() => { // всё внутри функции, чтобы имена не мешали калькулятору после document.write
 const API = "https://script.google.com/macros/s/AKfycbwkLTtZr7W8WBrmFXEyzqzxWQ-6DtVC7Q1V2lnihdNqNtmdeQ-BZ6x5qLVKoL6misFD/exec";
 const BOT = "https://t.me/prodamusniksbot";
+const APP = "https://t.me/prodamusniksbot/calc";
 const tg = window.Telegram && window.Telegram.WebApp;
-function show(icon, title, text, btn) {
+function show(icon, title, text, btn, link) {
   document.getElementById("box").innerHTML = `<div class="big">${icon}</div><h1>${title}</h1><p>${text}</p>` +
-    (btn ? `<a class="btn" href="${BOT}">${btn}</a>` : "");
+    (btn ? `<a class="btn" href="${link || BOT}">${btn}</a>` : "");
 }
 const MSG = {
-  telegram: ["📱", "Открой калькулятор в Телеграме", "Он работает только через бота клуба «Заказы круглый год»", "Открыть бота"],
+  telegram: ["📱", "Открой калькулятор в Телеграме", "Он работает только через бота клуба «Заказы круглый год»", "Открыть калькулятор", APP],
   member: ["🌸", "Калькулятор только для участниц клуба", "Он доступен девочкам из клуба «Заказы круглый год». Чтобы вернуться в клуб, напиши боту", "Написать боту"],
   setup: ["🛠", "Калькулятор скоро заработает", "Татьяна заканчивает настройку — загляни чуть позже", ""],
   error: ["😔", "Не получилось открыть", "Проверь интернет и открой калькулятор ещё раз", ""]
 };
-if (!tg || !tg.initData) show(...MSG.telegram);
+// initData: из скрипта Телеграма, а если он не загрузился (блок telegram.org, слабая сеть) — из адреса страницы
+let initData = (tg && tg.initData) || "";
+if (!initData) { try { initData = new URLSearchParams(location.hash.slice(1)).get("tgWebAppData") || sessionStorage.getItem("kd_init") || ""; } catch (e) {} }
+else { try { sessionStorage.setItem("kd_init", initData); } catch (e) {} }
+if (!initData) show(...MSG.telegram);
 else {
-  tg.ready(); tg.expand();
-  fetch(API, { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ action: "app", initData: tg.initData }) })
+  if (tg) { tg.ready(); tg.expand(); }
+  fetch(API, { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ action: "app", initData: initData }) })
     .then(r => r.json())
     .then(d => {
       if (d.ok && d.html) { document.open(); document.write(d.html); document.close(); }
